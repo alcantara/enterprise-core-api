@@ -35,35 +35,169 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   const apiKeysController = new ApiKeysController(services);
   const adminController = new AdminController(services);
   const authRateLimit = { config: { rateLimit: { max: 100, timeWindow: 60000 } } };
-  const tags = (name: string) => ({ schema: { tags: [name] } });
 
-  app.post("/auth/register", { ...tags("auth"), ...authRateLimit }, authController.register);
-  app.post("/auth/verify-email", { ...tags("auth"), ...authRateLimit }, authController.verifyEmail);
-  app.post("/auth/login", { ...tags("auth"), ...authRateLimit }, authController.login);
-  app.post("/auth/refresh", { ...tags("auth") }, authController.refresh);
+  const BODY = {
+    register: {
+      type: "object",
+      required: ["email", "password", "displayName"],
+      properties: {
+        email: { type: "string", format: "email" },
+        password: { type: "string", minLength: 12 },
+        displayName: { type: "string" },
+      },
+    },
+    login: {
+      type: "object",
+      required: ["email", "password"],
+      properties: { email: { type: "string", format: "email" }, password: { type: "string" } },
+    },
+    token: { type: "object", required: ["token"], properties: { token: { type: "string" } } },
+    refresh: {
+      type: "object",
+      required: ["refreshToken"],
+      properties: { refreshToken: { type: "string" } },
+    },
+    forgot: {
+      type: "object",
+      required: ["email"],
+      properties: { email: { type: "string", format: "email" } },
+    },
+    reset: {
+      type: "object",
+      required: ["token", "password"],
+      properties: { token: { type: "string" }, password: { type: "string", minLength: 12 } },
+    },
+    change: {
+      type: "object",
+      required: ["currentPassword", "newPassword"],
+      properties: {
+        currentPassword: { type: "string" },
+        newPassword: { type: "string", minLength: 12 },
+      },
+    },
+    updateProfile: { type: "object", properties: { displayName: { type: "string" } } },
+    updateUser: {
+      type: "object",
+      properties: {
+        displayName: { type: "string" },
+        email: { type: "string", format: "email" },
+        status: { type: "string", enum: ["ACTIVE", "SUSPENDED", "DEACTIVATED", "PENDING"] },
+      },
+    },
+    createRole: {
+      type: "object",
+      required: ["name"],
+      properties: {
+        name: { type: "string" },
+        description: { type: ["string", "null"] },
+        permissions: { type: "array", items: { type: "string" } },
+        organizationId: { type: ["string", "null"] },
+      },
+    },
+    updateRole: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        description: { type: ["string", "null"] },
+        permissions: { type: "array", items: { type: "string" } },
+      },
+    },
+    setPermissions: {
+      type: "object",
+      required: ["permissions"],
+      properties: { permissions: { type: "array", items: { type: "string" } } },
+    },
+    assignRoles: {
+      type: "object",
+      required: ["roleIds"],
+      properties: {
+        roleIds: { type: "array", items: { type: "string" } },
+        organizationId: { type: ["string", "null"] },
+      },
+    },
+    createOrg: { type: "object", required: ["name"], properties: { name: { type: "string" } } },
+    updateOrg: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        status: { type: "string", enum: ["ACTIVE", "SUSPENDED", "DEACTIVATED"] },
+      },
+    },
+    invite: {
+      type: "object",
+      required: ["email"],
+      properties: {
+        email: { type: "string", format: "email" },
+        roleId: { type: ["string", "null"] },
+      },
+    },
+    createApiKey: {
+      type: "object",
+      required: ["name", "scopes"],
+      properties: {
+        name: { type: "string" },
+        scopes: { type: "array", minItems: 1, items: { type: "string" } },
+        organizationId: { type: ["string", "null"] },
+        expiresAt: { type: ["string", "null"], format: "date-time" },
+      },
+    },
+    rotate: {
+      type: "object",
+      properties: { expiresAt: { type: ["string", "null"], format: "date-time" } },
+    },
+    setting: { type: "object", required: ["value"], properties: { value: {} } },
+  } as const;
+  const tags = (name: string, body?: Record<string, unknown>, isPublic = false) => ({
+    schema: {
+      tags: [name],
+      ...(body ? { body } : {}),
+      ...(isPublic ? { security: [] as never[] } : {}),
+    },
+  });
+
+  app.post(
+    "/auth/register",
+    { ...tags("auth", BODY.register, true), ...authRateLimit },
+    authController.register,
+  );
+  app.post(
+    "/auth/verify-email",
+    { ...tags("auth", BODY.token, true), ...authRateLimit },
+    authController.verifyEmail,
+  );
+  app.post(
+    "/auth/login",
+    { ...tags("auth", BODY.login, true), ...authRateLimit },
+    authController.login,
+  );
+  app.post("/auth/refresh", { ...tags("auth", BODY.refresh, true) }, authController.refresh);
   app.post("/auth/logout", { ...tags("auth"), preHandler: [auth] }, authController.logout);
   app.post("/auth/logout-all", { ...tags("auth"), preHandler: [auth] }, authController.logoutAll);
   app.post(
     "/auth/forgot-password",
-    { ...tags("auth"), ...authRateLimit },
+    { ...tags("auth", BODY.forgot, true), ...authRateLimit },
     authController.forgotPassword,
   );
   app.post(
     "/auth/reset-password",
-    { ...tags("auth"), ...authRateLimit },
+    { ...tags("auth", BODY.reset, true), ...authRateLimit },
     authController.resetPassword,
   );
   app.post(
     "/auth/change-password",
-    { ...tags("auth"), preHandler: [auth] },
+    { ...tags("auth", BODY.change), preHandler: [auth] },
     authController.changePassword,
   );
   app.get("/auth/me", { ...tags("users"), preHandler: [auth] }, usersController.me);
-  app.patch("/auth/me", { ...tags("users"), preHandler: [auth] }, usersController.updateMe);
+  app.patch(
+    "/auth/me",
+    { ...tags("users", BODY.updateProfile), preHandler: [auth] },
+    usersController.updateMe,
+  );
 
   app.post(
     "/users",
-    { ...tags("users"), preHandler: [auth, guard("users:create")] },
+    { ...tags("users", BODY.register), preHandler: [auth, guard("users:create")] },
     usersController.create,
   );
   app.get(
@@ -78,7 +212,7 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   );
   app.patch(
     "/users/:id",
-    { ...tags("users"), preHandler: [auth, guard("users:update")] },
+    { ...tags("users", BODY.updateUser), preHandler: [auth, guard("users:update")] },
     usersController.update,
   );
   app.delete(
@@ -95,12 +229,12 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   app.get("/roles", { ...tags("roles"), preHandler: [auth] }, rolesController.listRoles);
   app.post(
     "/roles",
-    { ...tags("roles"), preHandler: [auth, guard("roles:manage")] },
+    { ...tags("roles", BODY.createRole), preHandler: [auth, guard("roles:manage")] },
     rolesController.createRole,
   );
   app.patch(
     "/roles/:id",
-    { ...tags("roles"), preHandler: [auth, guard("roles:manage")] },
+    { ...tags("roles", BODY.updateRole), preHandler: [auth, guard("roles:manage")] },
     rolesController.updateRole,
   );
   app.delete(
@@ -115,18 +249,18 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   );
   app.put(
     "/roles/:id/permissions",
-    { ...tags("roles"), preHandler: [auth, guard("roles:manage")] },
+    { ...tags("roles", BODY.setPermissions), preHandler: [auth, guard("roles:manage")] },
     rolesController.setPermissions,
   );
   app.put(
     "/users/:id/roles",
-    { ...tags("roles"), preHandler: [auth, guard("roles:manage")] },
+    { ...tags("roles", BODY.assignRoles), preHandler: [auth, guard("roles:manage")] },
     rolesController.assignUserRoles,
   );
 
   app.post(
     "/organizations",
-    { ...tags("organizations"), preHandler: [auth] },
+    { ...tags("organizations", BODY.createOrg), preHandler: [auth] },
     organizationsController.create,
   );
   app.get(
@@ -136,7 +270,7 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   );
   app.post(
     "/organizations/invitations/accept",
-    { ...tags("organizations"), preHandler: [auth] },
+    { ...tags("organizations", BODY.token), preHandler: [auth] },
     organizationsController.acceptInvitation,
   );
   app.get(
@@ -146,7 +280,7 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   );
   app.patch(
     "/organizations/:organizationId",
-    { ...tags("organizations"), preHandler: [auth, guard("organizations:update")] },
+    { ...tags("organizations", BODY.updateOrg), preHandler: [auth, guard("organizations:update")] },
     organizationsController.update,
   );
   app.get(
@@ -156,7 +290,7 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   );
   app.post(
     "/organizations/:organizationId/invitations",
-    { ...tags("organizations"), preHandler: [auth, guard("organizations:invite")] },
+    { ...tags("organizations", BODY.invite), preHandler: [auth, guard("organizations:invite")] },
     organizationsController.invite,
   );
   app.delete(
@@ -176,12 +310,12 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   );
   app.put(
     "/organizations/:organizationId/settings/:key",
-    { ...tags("settings"), preHandler: [auth, guard("settings:update")] },
+    { ...tags("settings", BODY.setting), preHandler: [auth, guard("settings:update")] },
     adminController.upsertSetting,
   );
   app.post(
     "/organizations/:organizationId/api-keys",
-    { ...tags("api-keys"), preHandler: [auth, guard("api-keys:create")] },
+    { ...tags("api-keys", BODY.createApiKey), preHandler: [auth, guard("api-keys:create")] },
     apiKeysController.create,
   );
   app.get(
@@ -192,7 +326,7 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
 
   app.post(
     "/api-keys",
-    { ...tags("api-keys"), preHandler: [auth, guard("api-keys:create")] },
+    { ...tags("api-keys", BODY.createApiKey), preHandler: [auth, guard("api-keys:create")] },
     apiKeysController.create,
   );
   app.get(
@@ -207,7 +341,7 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   );
   app.post(
     "/api-keys/:id/rotate",
-    { ...tags("api-keys"), preHandler: [auth, guard("api-keys:create")] },
+    { ...tags("api-keys", BODY.rotate), preHandler: [auth, guard("api-keys:create")] },
     apiKeysController.rotate,
   );
   app.delete(
@@ -239,7 +373,7 @@ export async function registerApiRoutes(app: FastifyInstance, deps: ApiDeps): Pr
   );
   app.put(
     "/settings/:key",
-    { ...tags("settings"), preHandler: [auth, guard("settings:update")] },
+    { ...tags("settings", BODY.setting), preHandler: [auth, guard("settings:update")] },
     adminController.upsertSetting,
   );
   app.get(

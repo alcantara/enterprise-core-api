@@ -74,6 +74,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
           version: "1.0.0",
         },
         servers: [{ url: "/api/v1" }],
+        security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
         components: {
           securitySchemes: {
             bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },

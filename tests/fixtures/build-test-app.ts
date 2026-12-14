@@ -45,12 +45,12 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function buildTestApp(): Promise<TestApp> {
+export async function buildTestApp(options: { enableSwagger?: boolean } = {}): Promise<TestApp> {
   const config = parseEnv({
     NODE_ENV: "test",
     DATABASE_URL: "file::memory:",
     JWT_SECRET: "test-secret-at-least-32-characters-long",
-    ENABLE_SWAGGER: "false",
+    ENABLE_SWAGGER: options.enableSwagger ? "true" : "false",
     RATE_LIMIT_MAX: "10000",
   });
   const database = createDatabase(config);
