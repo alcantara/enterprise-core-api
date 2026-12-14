@@ -1,0 +1,79 @@
+import cors from "@fastify/cors";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import swagger from "@fastify/swagger";
+import swaggerUi from "@fastify/swagger-ui";
+import Fastify, { type FastifyInstance } from "fastify";
+import type { HealthChecker } from "@/application/interfaces/health-checker.js";
+import { HealthService } from "@/application/services/health.service.js";
+import type { AppConfig } from "@/config/env.js";
+import { HealthController } from "@/presentation/controllers/health.controller.js";
+import { registerErrorHandler } from "@/presentation/middlewares/error-handler.js";
+import { registerHealthRoutes } from "@/presentation/routes/health.routes.js";
+
+export interface BuildAppOptions {
+  readonly config: AppConfig;
+
+  readonly healthCheckers?: readonly HealthChecker[];
+
+  readonly logger?: false | { level: string };
+}
+
+export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
+  const { config } = options;
+  const app = Fastify({
+    logger:
+      options.logger !== undefined
+        ? options.logger
+        : config.nodeEnv === "development"
+          ? { level: config.logLevel, transport: { target: "pino-pretty" } }
+          : { level: config.logLevel },
+    bodyLimit: config.bodyLimitBytes,
+    requestTimeout: 30_000,
+    connectionTimeout: 10_000,
+    genReqId: (req) => {
+      const incoming = req.headers["x-request-id"];
+      const value = Array.isArray(incoming) ? incoming[0] : incoming;
+      return value !== undefined && value.length > 0 ? value : crypto.randomUUID();
+    },
+  });
+
+  await app.register(helmet, { contentSecurityPolicy: false });
+  if (config.corsOrigins.length > 0) {
+    await app.register(cors, { origin: [...config.corsOrigins], credentials: true });
+  }
+  await app.register(rateLimit, {
+    max: config.rateLimitMax,
+    timeWindow: config.rateLimitWindowMs,
+  });
+
+  if (config.enableSwagger) {
+    await app.register(swagger, {
+      openapi: {
+        info: {
+          title: "Enterprise Core API",
+          description:
+            "Enterprise backend foundation: identity, RBAC, organizations, API keys, audit.",
+          version: "1.0.0",
+        },
+        servers: [{ url: "/api/v1" }],
+      },
+    });
+    await app.register(swaggerUi, { routePrefix: "/documentation" });
+  }
+
+  registerErrorHandler(app);
+
+  const health = new HealthService(options.healthCheckers ?? []);
+  const healthController = new HealthController(health);
+  await app.register(
+    async (api) => {
+      // Versioned API surface mounts here in Phase 2+ (e.g. /api/v1/auth).
+      void api;
+    },
+    { prefix: "/api/v1" },
+  );
+  await registerHealthRoutes(app, healthController);
+
+  return app;
+}
