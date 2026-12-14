@@ -103,11 +103,45 @@ logical model, dialect types) and its own migration folder
 and demos; multi-writer enterprise deployments stay on PostgreSQL.
 
 Migrations are generated with `pnpm db:generate`, reviewed, and applied with
-`pnpm db:migrate`; applied migrations are never edited. Phase 2+ adds the
-identity tables (`credentials`, `sessions`, `refresh_tokens`, …) each with
-its own migration — in both dialects.
+`pnpm db:migrate`; applied migrations are never edited. Identity, RBAC,
+organization and platform tables each have their own migration — in both
+dialects.
 
-## Multi-tenancy (Phase 4 preview)
+## Identity & authorization
+
+- Passwords: Argon2id (`Argon2PasswordHasher`); login is enumeration-safe
+  (constant generic `INVALID_CREDENTIALS`, dummy-hash verify, per-account
+  lockout after `LOGIN_MAX_FAILED_ATTEMPTS`).
+- Access tokens: short-lived HS256 JWTs (`jose`) carrying `sid`; the
+  session row is re-checked per request, so logout/revocation is immediate.
+- Refresh tokens: opaque, stored as SHA-256 hashes, rotated on every use;
+  presenting an already-rotated token revokes the whole session family and
+  writes an audit event (`auth.refresh_token_reuse_detected`).
+- Authorization: `authenticate` accepts Bearer JWTs or `x-api-key`;
+  `requirePermission` resolves fresh DB permissions per request (global +
+  organization-scoped roles), checks tenant membership from the route
+  (never trusting a client-supplied org id), and hides other tenants' orgs
+  behind 404. API keys can never mint/escalate other keys: creation only
+  grants scopes the caller already holds.
+
+## Background worker (outbox)
+
+Notifications, deliveries and jobs live in the database (`notifications`,
+`notification_deliveries`, `background_jobs`) — the transactional-outbox
+shape: the API writes rows synchronously, `src/worker.ts` polls and
+processes them with retries (exponential backoff, dead-letter after
+`maxAttempts`). Handlers: `notification.email`, `auth.purge_expired`.
+Email goes through the `EmailProvider` port (console provider in dev;
+swap in SMTP/SES without touching use-cases). This keeps the queue working
+identically on Postgres and SQLite; Redis remains cache/coordination.
+
+## Observability
+
+Pino JSON logs with request correlation ids; `GET /metrics` exposes
+Prometheus counters (`http_requests_total`, duration sum/count per
+method+route-template+status) recorded in an `onResponse` hook.
+
+## Multi-tenancy
 
 Every organization-scoped row carries `organization_id`; repositories are
 tenant-aware; tenant context always comes from the validated session/membership,
@@ -119,8 +153,8 @@ never from a client-supplied ID alone. Cross-tenant tests are a release gate
 | Phase | Scope | Status |
 | ----- | ----- | ------ |
 | 1 | Foundation: tooling, env validation, DI root, errors, logging, health, Docker | ✅ Done |
-| 2 | Identity: users, Argon2id, JWT + rotating refresh tokens, sessions | Next |
-| 3 | Authorization: RBAC, policies, route guards | — |
-| 4 | Organizations: tenancy, membership, invitations | — |
-| 5 | Platform: API keys, audit, settings/flags, notifications, worker/outbox | — |
-| 6 | Production: security/E2E tests, CI/CD, metrics/tracing | — |
+| 2 | Identity: users, Argon2id, JWT + rotating refresh tokens, sessions | ✅ Done |
+| 3 | Authorization: RBAC, policies, route guards | ✅ Done |
+| 4 | Organizations: tenancy, membership, invitations | ✅ Done |
+| 5 | Platform: API keys, audit, settings/flags, notifications, worker/outbox | ✅ Done |
+| 6 | Production: security/E2E tests, CI/CD, metrics | ✅ Done |

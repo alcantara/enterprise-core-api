@@ -43,8 +43,11 @@ boot error, never a runtime surprise. Never commit a real `.env`.
 | `DATABASE_POOL_MAX` | no | `20` | pg pool size |
 | `REDIS_URL` | no | `redis://localhost:6379` | `redis://` or `rediss://` |
 | `JWT_SECRET` | **yes** | — | Min 32 chars; real secret per environment |
-| `JWT_ACCESS_EXPIRES_IN` | no | `15m` | Phase 2 |
-| `REFRESH_TOKEN_EXPIRES_IN_DAYS` | no | `7` | Phase 2 |
+| `JWT_ACCESS_EXPIRES_IN` | no | `15m` | Access-token lifetime |
+| `REFRESH_TOKEN_EXPIRES_IN_DAYS` | no | `7` | Refresh-token lifetime |
+| `LOGIN_MAX_FAILED_ATTEMPTS` / `LOGIN_LOCKOUT_MINUTES` | no | `5` / `15` | Brute-force lockout |
+| `WORKER_POLL_INTERVAL_MS` | no | `2000` | Worker job poll interval |
+| `MAIL_FROM` | no | `no-reply@enterprise-core.local` | From address for queued mail |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` | no | `100` / `60000` | Global limiter |
 | `BODY_LIMIT_BYTES` | no | `1048576` | Max request body |
 | `ENABLE_SWAGGER` | no | `true` | Disable in locked-down deployments |
@@ -54,11 +57,11 @@ boot error, never a runtime surprise. Never commit a real `.env`.
 | Command | Purpose |
 | ------- | ------- |
 | `pnpm dev` | Dev server with watch + `.env` |
-| `pnpm build` / `pnpm start` | Compile to `dist/` / run compiled |
+| `pnpm build` / `pnpm start` / `pnpm start:worker` | Compile to `dist/` / run API or worker compiled |
 | `pnpm typecheck` | Strict TS over `src/` + `tests/` |
 | `pnpm lint` / `pnpm lint:fix` / `pnpm format` | Biome |
 | `pnpm test` | Unit tests (`tests/unit`) |
-| `pnpm test:integration` / `pnpm test:e2e` | Real-infra suites (Phase 2+) |
+| `pnpm test:integration` / `pnpm test:e2e` | Repository integration / critical-workflow E2E (SQLite) |
 | `pnpm db:generate` / `db:migrate` / `db:push` / `db:studio` / `db:seed` | Drizzle workflow |
 
 ## Docker
@@ -78,10 +81,32 @@ docker compose down -v   # also drops local data volumes
 
 - **Unit** (`tests/unit`): env validation, typed errors, health endpoints via
   `app.inject()` with fake checkers.
-- **Integration** (`tests/integration`): repositories/transactions against
-  real PostgreSQL/Redis via Testcontainers — added with Phase 2.
-- **E2E** (`tests/e2e`): critical workflows (register → login → org → invite
-  → roles → API key → audit → logout) — added with Phase 2+.
+- **Integration** (`tests/integration`): real Drizzle repositories against a
+  migrated SQLite database (unique constraints, permission resolution, job
+  claiming, audit append-only).
+- **E2E** (`tests/e2e`): the full critical workflow through HTTP —
+  register → verify email → login → organization → invite/accept → scoped
+  API key → password reset → refresh-reuse revocation → lockout → audit →
+  logout — plus security assertions (mass assignment, privilege escalation,
+  cross-tenant 404, revoked sessions/keys). Runs on in-memory SQLite via
+  `tests/fixtures/build-test-app.ts`; CI (.github/workflows/ci.yml) runs
+  lint → typecheck → all suites → build → migration smoke on every push/PR.
+
+## Worker
+
+Emails and periodic purges are queued in the database outbox
+(`background_jobs`) and processed by a separate process sharing the
+codebase: `pnpm worker` (dev) or `node dist/worker.js` (prod, also a
+`worker` service in docker-compose). In dev the console email provider
+logs outgoing mail (including verification/reset tokens) — that is the
+local mail catcher; production deployments should swap in a real SMTP/SES
+`EmailProvider` implementation.
+
+## Seeding
+
+`pnpm db:seed` idempotently creates the permission catalog and system
+roles (SUPER_ADMIN, ADMIN, USER). Set `SEED_ADMIN_EMAIL` +
+`SEED_ADMIN_PASSWORD` to also create the first SUPER_ADMIN user.
 
 Quality gates before considering work done: `pnpm typecheck && pnpm lint &&
 pnpm test && pnpm build` all green. `CLAUDE.md` §19 is the full definition of done.
