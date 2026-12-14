@@ -27,6 +27,10 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   JWT_ACCESS_EXPIRES_IN: z.string().min(1).default("15m"),
   REFRESH_TOKEN_EXPIRES_IN_DAYS: z.coerce.number().int().min(1).max(365).default(7),
+  LOGIN_MAX_FAILED_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  LOGIN_LOCKOUT_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+  WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60000).default(2000),
+  MAIL_FROM: z.string().min(3).default("no-reply@enterprise-core.local"),
 
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(100),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
@@ -70,6 +74,10 @@ export type AppConfig = Readonly<{
   jwtSecret: string;
   jwtAccessExpiresIn: string;
   refreshTokenExpiresInDays: number;
+  loginMaxFailedAttempts: number;
+  loginLockoutMinutes: number;
+  workerPollIntervalMs: number;
+  mailFrom: string;
   rateLimitMax: number;
   rateLimitWindowMs: number;
   bodyLimitBytes: number;
@@ -109,6 +117,10 @@ export function parseEnv(source: Readonly<Record<string, string | undefined>>): 
     jwtSecret: env.JWT_SECRET,
     jwtAccessExpiresIn: env.JWT_ACCESS_EXPIRES_IN,
     refreshTokenExpiresInDays: env.REFRESH_TOKEN_EXPIRES_IN_DAYS,
+    loginMaxFailedAttempts: env.LOGIN_MAX_FAILED_ATTEMPTS,
+    loginLockoutMinutes: env.LOGIN_LOCKOUT_MINUTES,
+    workerPollIntervalMs: env.WORKER_POLL_INTERVAL_MS,
+    mailFrom: env.MAIL_FROM,
     rateLimitMax: env.RATE_LIMIT_MAX,
     rateLimitWindowMs: env.RATE_LIMIT_WINDOW_MS,
     bodyLimitBytes: env.BODY_LIMIT_BYTES,

@@ -41,8 +41,8 @@ export class ValidationException extends AppError {
 }
 
 export class AuthenticationException extends AppError {
-  readonly code = "UNAUTHENTICATED";
-  readonly statusCode = 401;
+  readonly code: string = "UNAUTHENTICATED";
+  readonly statusCode: number = 401;
 
   constructor(message = "Authentication required") {
     super(message);
@@ -92,7 +92,7 @@ export class InfrastructureException extends AppError {
 
 export class DomainException extends AppError {
   readonly code: string;
-  readonly statusCode = 422;
+  readonly statusCode: number = 422;
 
   constructor(code: string, message: string) {
     super(message);
