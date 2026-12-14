@@ -1,20 +1,47 @@
+import pino from "pino";
 import { buildApp } from "@/app.js";
+import { createServices } from "@/application/services/create-services.js";
 import { createDatabase } from "@/config/database.js";
 import { loadConfig } from "@/config/env.js";
 import { createRedis } from "@/config/redis.js";
+import { Argon2PasswordHasher } from "@/infrastructure/cryptography/argon2-password-hasher.js";
+import { JoseAccessTokenService } from "@/infrastructure/cryptography/jose-access-token.service.js";
 import {
   databaseHealthChecker,
   redisHealthChecker,
 } from "@/infrastructure/database/health-checkers.js";
+import { createRepositories } from "@/infrastructure/repositories/create-repositories.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
+  const logger = pino({ level: config.logLevel, name: config.serviceName });
   const database = createDatabase(config);
-  const redis = createRedis(config);
+  const redis = createRedis(config, logger);
+  const repositories = createRepositories(database);
+  const passwordHasher = new Argon2PasswordHasher();
+  const accessTokens = new JoseAccessTokenService(config.jwtSecret, {
+    issuer: "enterprise-core-api",
+    audience: "enterprise-core-api",
+    expiresIn: config.jwtAccessExpiresIn,
+  });
+  const services = await createServices({
+    repositories,
+    passwordHasher,
+    accessTokens,
+    config: {
+      refreshTokenExpiresInDays: config.refreshTokenExpiresInDays,
+      accessExpiresIn: config.jwtAccessExpiresIn,
+      loginMaxFailedAttempts: config.loginMaxFailedAttempts,
+      loginLockoutMinutes: config.loginLockoutMinutes,
+    },
+    onAuditError: (error) => logger.error({ err: error }, "audit write failed"),
+  });
 
   const app = await buildApp({
     config,
     healthCheckers: [databaseHealthChecker(database), redisHealthChecker(redis)],
+    services,
+    accessTokens,
   });
 
   let shuttingDown = false;
