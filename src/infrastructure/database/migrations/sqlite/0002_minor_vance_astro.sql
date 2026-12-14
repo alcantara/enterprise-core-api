@@ -1,0 +1,1 @@
+ALTER TABLE `organization_invitations` ADD `role_id` text;

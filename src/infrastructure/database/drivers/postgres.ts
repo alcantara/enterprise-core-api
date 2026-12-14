@@ -1,10 +1,54 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import type { AppConfig } from "@/config/env.js";
+import {
+  credentials,
+  emailVerificationTokens,
+  passwordResetTokens,
+  sessions,
+} from "@/infrastructure/database/schema/postgres/identity.schema.js";
+import {
+  organizationInvitations,
+  organizationMembers,
+  organizations,
+} from "@/infrastructure/database/schema/postgres/organizations.schema.js";
+import {
+  apiKeys,
+  auditLogs,
+  backgroundJobs,
+  notificationDeliveries,
+  notifications,
+  systemSettings,
+} from "@/infrastructure/database/schema/postgres/platform.schema.js";
+import {
+  permissions,
+  rolePermissions,
+  roles,
+  userRoles,
+} from "@/infrastructure/database/schema/postgres/rbac.schema.js";
 import { users } from "@/infrastructure/database/schema/postgres/users.schema.js";
 import { InfrastructureException } from "@/shared/errors/app-error.js";
 
-const schema = { users };
+const schema = {
+  users,
+  credentials,
+  sessions,
+  passwordResetTokens,
+  emailVerificationTokens,
+  roles,
+  permissions,
+  rolePermissions,
+  userRoles,
+  organizations,
+  organizationMembers,
+  organizationInvitations,
+  apiKeys,
+  auditLogs,
+  systemSettings,
+  notifications,
+  notificationDeliveries,
+  backgroundJobs,
+};
 
 export type PostgresDatabase = ReturnType<typeof drizzle<typeof schema>>;
 

@@ -14,8 +14,20 @@ const isSqlite =
 export default defineConfig({
   dialect: isSqlite ? "sqlite" : "postgresql",
   schema: isSqlite
-    ? "./src/infrastructure/database/schema/sqlite/users.schema.ts"
-    : "./src/infrastructure/database/schema/postgres/users.schema.ts",
+    ? [
+        "./src/infrastructure/database/schema/sqlite/users.schema.ts",
+        "./src/infrastructure/database/schema/sqlite/identity.schema.ts",
+        "./src/infrastructure/database/schema/sqlite/rbac.schema.ts",
+        "./src/infrastructure/database/schema/sqlite/organizations.schema.ts",
+        "./src/infrastructure/database/schema/sqlite/platform.schema.ts",
+      ]
+    : [
+        "./src/infrastructure/database/schema/postgres/users.schema.ts",
+        "./src/infrastructure/database/schema/postgres/identity.schema.ts",
+        "./src/infrastructure/database/schema/postgres/rbac.schema.ts",
+        "./src/infrastructure/database/schema/postgres/organizations.schema.ts",
+        "./src/infrastructure/database/schema/postgres/platform.schema.ts",
+      ],
   out: isSqlite
     ? "./src/infrastructure/database/migrations/sqlite"
     : "./src/infrastructure/database/migrations/postgres",
