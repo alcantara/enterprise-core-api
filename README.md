@@ -87,6 +87,8 @@ files — imports always name the concrete file, via the `@/` alias to `src/`.
   lifecycle, errors, health, tenancy, worker/outbox, roadmap.
 - 🛠 [Operations & Development Guide](docs/operations.md) — setup, every
   environment variable, commands, Docker, worker, seeding, troubleshooting.
+- 🚀 [Deployment](docs/deployment.md) — one-click Render Blueprint
+  (`render.yml`: web + worker + Postgres + Redis) and self-hosted Docker.
 - 📋 [CLAUDE.md](CLAUDE.md) — binding engineering rules for contributors/agents.
 
 ## Roadmap
