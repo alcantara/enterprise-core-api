@@ -8,6 +8,7 @@
     "rootDir": "src",
     "baseUrl": ".",
     "paths": {
+      "@/tests/*": ["./tests/*"],
       "@/*": ["./src/*"]
     },
     "strict": true,
