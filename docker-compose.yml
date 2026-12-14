@@ -47,6 +47,19 @@ services:
       redis:
         condition: service_healthy
 
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    command: ["node", "dist/worker.js"]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://enterprise:enterprise_dev_password@postgres:5432/enterprise_core
+      JWT_SECRET: ${JWT_SECRET:-replace-with-at-least-32-random-characters}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   redis_data:
