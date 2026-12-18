@@ -70,8 +70,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
         info: {
           title: "Enterprise Core API",
           description:
-            "Enterprise backend foundation: identity, RBAC, organizations, API keys, audit.",
+            "Production-oriented backend foundation: identity, RBAC, organizations, multi-tenancy, API keys, audit logging, settings, feature flags, notifications, and background jobs (email delivery, token purges) via RabbitMQ.",
           version: "1.0.0",
+          contact: {
+            name: "Enterprise Core API",
+            url: "https://example.com",
+            email: "ops@enterprise-core.local",
+          },
+          license: { name: "Proprietary", url: "https://example.com/license" },
         },
         servers: [{ url: "/api/v1" }],
         security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],

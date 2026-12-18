@@ -1,10 +1,9 @@
 import pino from "pino";
 import { createJobHandlers } from "@/application/services/job-handlers.js";
-import { JobWorker } from "@/application/services/job-worker.service.js";
 import { createDatabase } from "@/config/database.js";
 import { loadConfig } from "@/config/env.js";
 import { ConsoleEmailProvider } from "@/infrastructure/email/console-email.provider.js";
-import { DbJobQueue } from "@/infrastructure/queue/db-job-queue.js";
+import { RabbitMqJobQueue } from "@/infrastructure/queue/rabbit-mq-job-queue.js";
 import { createRepositories } from "@/infrastructure/repositories/create-repositories.js";
 
 async function main(): Promise<void> {
@@ -13,19 +12,13 @@ async function main(): Promise<void> {
   const database = createDatabase(config);
   const repositories = createRepositories(database);
   const email = new ConsoleEmailProvider(logger, config.mailFrom);
-  const worker = new JobWorker(
-    repositories.jobs,
-    new DbJobQueue(repositories.jobs),
-    createJobHandlers({ repositories, email }),
-    config.workerPollIntervalMs,
-    (error, jobType) => {
-      logger.error({ err: error, jobType }, "job failed");
-    },
-  );
+  const handlers = createJobHandlers({ repositories, email });
+
+  const queue = new RabbitMqJobQueue(config.rabbitmqUrl, repositories.jobs, logger);
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info({ signal }, "worker shutting down");
-    worker.stop();
+    await queue.close();
     await database.close();
     process.exit(0);
   };
@@ -33,7 +26,20 @@ async function main(): Promise<void> {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
   logger.info("worker started");
-  await worker.run();
+  await queue.startConsuming(async (type, payload) => {
+    const handler = handlers[type];
+    if (!handler) {
+      logger.warn({ type }, "No handler registered, skipping");
+      return;
+    }
+    try {
+      await handler(payload);
+      logger.debug({ type }, "Job processed");
+    } catch (error) {
+      logger.error({ err: error, type }, "Job failed");
+      throw error;
+    }
+  });
 }
 
 main().catch((error: unknown) => {

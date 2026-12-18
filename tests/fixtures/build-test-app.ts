@@ -81,6 +81,7 @@ export async function buildTestApp(options: { enableSwagger?: boolean } = {}): P
       loginMaxFailedAttempts: config.loginMaxFailedAttempts,
       loginLockoutMinutes: config.loginLockoutMinutes,
     },
+    jobQueue: new DbJobQueue(repositories.jobs),
   });
   const app = await buildApp({ config, logger: false, services, accessTokens });
   const worker = new JobWorker(

@@ -4,12 +4,15 @@ import { createServices } from "@/application/services/create-services.js";
 import { createDatabase } from "@/config/database.js";
 import { loadConfig } from "@/config/env.js";
 import { createRedis } from "@/config/redis.js";
+import { RedisCacheProvider } from "@/infrastructure/cache/redis-cache-provider.js";
 import { Argon2PasswordHasher } from "@/infrastructure/cryptography/argon2-password-hasher.js";
 import { JoseAccessTokenService } from "@/infrastructure/cryptography/jose-access-token.service.js";
 import {
   databaseHealthChecker,
   redisHealthChecker,
 } from "@/infrastructure/database/health-checkers.js";
+import { RabbitMqJobQueue } from "@/infrastructure/queue/rabbit-mq-job-queue.js";
+import { rabbitmqHealthChecker } from "@/infrastructure/rabbitmq/rabbitmq-health-checker.js";
 import { createRepositories } from "@/infrastructure/repositories/create-repositories.js";
 
 async function main(): Promise<void> {
@@ -18,6 +21,8 @@ async function main(): Promise<void> {
   const database = createDatabase(config);
   const redis = createRedis(config, logger);
   const repositories = createRepositories(database);
+  const jobQueue = new RabbitMqJobQueue(config.rabbitmqUrl, repositories.jobs);
+  const cache = new RedisCacheProvider(config.redisUrl);
   const passwordHasher = new Argon2PasswordHasher();
   const accessTokens = new JoseAccessTokenService(config.jwtSecret, {
     issuer: "enterprise-core-api",
@@ -34,12 +39,18 @@ async function main(): Promise<void> {
       loginMaxFailedAttempts: config.loginMaxFailedAttempts,
       loginLockoutMinutes: config.loginLockoutMinutes,
     },
+    jobQueue,
+    cache,
     onAuditError: (error) => logger.error({ err: error }, "audit write failed"),
   });
 
   const app = await buildApp({
     config,
-    healthCheckers: [databaseHealthChecker(database), redisHealthChecker(redis)],
+    healthCheckers: [
+      databaseHealthChecker(database),
+      redisHealthChecker(redis),
+      rabbitmqHealthChecker(config),
+    ],
     services,
     accessTokens,
   });

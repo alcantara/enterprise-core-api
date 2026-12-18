@@ -1,0 +1,18 @@
+#!/bin/bash
+# Git pre-commit hook for Enterprise Core API
+# Runs: typecheck, lint, unit tests
+
+set -e
+
+echo "🔍 Running pre-commit checks..."
+
+echo "  📝 TypeScript type check..."
+pnpm typecheck
+
+echo "  🧹 Biome lint & format..."
+pnpm lint
+
+echo "  ✅ Unit tests..."
+pnpm test:unit
+
+echo "✨ All pre-commit checks passed!"

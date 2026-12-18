@@ -1,4 +1,6 @@
 import type { AccessTokenService } from "@/application/interfaces/access-token-service.js";
+import type { CacheProvider } from "@/application/interfaces/cache-provider.js";
+import type { JobQueue } from "@/application/interfaces/job-queue.js";
 import type { PasswordHasher } from "@/application/interfaces/password-hasher.js";
 import type { Repositories } from "@/application/interfaces/repositories.js";
 import { AuditService } from "@/application/services/audit.service.js";
@@ -59,7 +61,6 @@ import {
   UpdateProfileUseCase,
   UpdateUserUseCase,
 } from "@/application/use-cases/user.use-cases.js";
-import { DbJobQueue } from "@/infrastructure/queue/db-job-queue.js";
 
 export interface ServiceConfig {
   readonly refreshTokenExpiresInDays: number;
@@ -123,13 +124,15 @@ export async function createServices(input: {
   passwordHasher: PasswordHasher;
   accessTokens: AccessTokenService;
   config: ServiceConfig;
+  jobQueue: JobQueue;
+  cache?: CacheProvider;
   onAuditError?: (error: unknown) => void;
 }): Promise<ApplicationServices> {
   const repos = input.repositories;
   const audit = new AuditService(repos.audit, input.onAuditError);
   const authorization = new AuthorizationService(repos.roles);
-  const settings = new SettingsService(repos.settings);
-  const notifications = new NotificationService(repos.notifications, new DbJobQueue(repos.jobs));
+  const settings = new SettingsService(repos.settings, input.cache);
+  const notifications = new NotificationService(repos.notifications, input.jobQueue);
   const dummyHash = await input.passwordHasher.hash(crypto.randomUUID());
   const sessionDeps = {
     sessions: repos.sessions,

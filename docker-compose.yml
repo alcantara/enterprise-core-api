@@ -30,6 +30,19 @@ services:
       timeout: 3s
       retries: 10
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   api:
     build:
       context: .
@@ -38,6 +51,7 @@ services:
       NODE_ENV: development
       DATABASE_URL: postgresql://enterprise:enterprise_dev_password@postgres:5432/enterprise_core
       REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://rabbitmq:5672
       JWT_SECRET: ${JWT_SECRET:-replace-with-at-least-32-random-characters}
     ports:
       - "3000:3000"
@@ -45,6 +59,8 @@ services:
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   worker:
@@ -55,11 +71,18 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: postgresql://enterprise:enterprise_dev_password@postgres:5432/enterprise_core
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://rabbitmq:5672
       JWT_SECRET: ${JWT_SECRET:-replace-with-at-least-32-random-characters}
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
 volumes:
   postgres_data:
   redis_data:
+  rabbitmq_data:

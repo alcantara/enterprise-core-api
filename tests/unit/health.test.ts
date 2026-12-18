@@ -15,6 +15,7 @@ const config: AppConfig = Object.freeze({
   databaseKind: "postgres",
   databasePoolMax: 5,
   redisUrl: "redis://localhost:6379",
+  rabbitmqUrl: "amqp://localhost:5672",
   jwtSecret: "a".repeat(48),
   jwtAccessExpiresIn: "15m",
   refreshTokenExpiresInDays: 7,

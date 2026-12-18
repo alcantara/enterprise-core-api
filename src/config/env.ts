@@ -22,6 +22,13 @@ const envSchema = z.object({
     })
     .default("redis://localhost:6379"),
 
+  RABBITMQ_URL: z
+    .string()
+    .refine((value) => value.startsWith("amqp://") || value.startsWith("amqps://"), {
+      message: "RABBITMQ_URL must be an amqp:// or amqps:// URL",
+    })
+    .default("amqp://localhost:5672"),
+
   // Phase-2 auth settings: accepted now so misconfiguration fails at boot,
   // not at first login. Required (min length) in every environment.
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
@@ -71,6 +78,7 @@ export type AppConfig = Readonly<{
   databaseAuthToken?: string;
   databasePoolMax: number;
   redisUrl: string;
+  rabbitmqUrl: string;
   jwtSecret: string;
   jwtAccessExpiresIn: string;
   refreshTokenExpiresInDays: number;
@@ -114,6 +122,7 @@ export function parseEnv(source: Readonly<Record<string, string | undefined>>): 
       : {}),
     databasePoolMax: env.DATABASE_POOL_MAX,
     redisUrl: env.REDIS_URL,
+    rabbitmqUrl: env.RABBITMQ_URL,
     jwtSecret: env.JWT_SECRET,
     jwtAccessExpiresIn: env.JWT_ACCESS_EXPIRES_IN,
     refreshTokenExpiresInDays: env.REFRESH_TOKEN_EXPIRES_IN_DAYS,

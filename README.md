@@ -91,16 +91,3 @@ files — imports always name the concrete file, via the `@/` alias to `src/`.
   (`render.yml`: web + worker + Postgres + Redis) and self-hosted Docker.
 - 📋 [CLAUDE.md](CLAUDE.md) — binding engineering rules for contributors/agents.
 
-## Roadmap
-
-- [x] **Phase 1 — Foundation:** tooling, env validation, DI composition root,
-      centralized errors, structured logging, health endpoints, Docker.
-- [x] **Phase 2 — Identity:** users, Argon2id credentials, JWT + rotating
-      refresh tokens with reuse detection, sessions, lockout, password reset,
-      email verification.
-- [x] **Phase 3 — Authorization:** RBAC roles/permissions, policies, route guards.
-- [x] **Phase 4 — Organizations:** multi-tenancy, membership, invitations, isolation tests.
-- [x] **Phase 5 — Platform services:** API keys, audit log, settings/feature flags,
-      notifications + DB-outbox worker with retries/dead-letter.
-- [x] **Phase 6 — Production readiness:** OpenAPI security schemes, Prometheus
-      metrics, CI (GitHub Actions), security/E2E suites, seeding.
